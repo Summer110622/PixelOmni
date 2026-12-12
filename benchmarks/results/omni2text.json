@@ -1,0 +1,252 @@
+{
+  "torch": "2.14.1+cpu",
+  "transformers": "5.20.2",
+  "numpy": "2.5.4",
+  "device": "cpu",
+  "threads": 2,
+  "group_count": 32,
+  "generated_answer_limit_bytes": 13,
+  "runs": [
+    {
+      "seed": 7,
+      "steps": 400,
+      "parameters": 273859,
+      "training_seconds": 8.661,
+      "validation": {
+        "text": [
+          32,
+          32
+        ],
+        "image": [
+          32,
+          32
+        ],
+        "audio": [
+          32,
+          32
+        ],
+        "video": [
+          32,
+          32
+        ],
+        "mixed": [
+          128,
+          128
+        ]
+      },
+      "held_out": {
+        "mean_nll_including_eos": 0.005184378082049079,
+        "correct_total": {
+          "text": [
+            64,
+            64
+          ],
+          "image": [
+            64,
+            64
+          ],
+          "audio": [
+            64,
+            64
+          ],
+          "video": [
+            64,
+            64
+          ],
+          "mixed": [
+            256,
+            256
+          ]
+        }
+      }
+    },
+    {
+      "seed": 17,
+      "steps": 400,
+      "parameters": 273859,
+      "training_seconds": 7.32,
+      "validation": {
+        "text": [
+          32,
+          32
+        ],
+        "image": [
+          32,
+          32
+        ],
+        "audio": [
+          32,
+          32
+        ],
+        "video": [
+          32,
+          32
+        ],
+        "mixed": [
+          128,
+          128
+        ]
+      },
+      "held_out": {
+        "mean_nll_including_eos": 0.0056560176744824275,
+        "correct_total": {
+          "text": [
+            64,
+            64
+          ],
+          "image": [
+            64,
+            64
+          ],
+          "audio": [
+            64,
+            64
+          ],
+          "video": [
+            64,
+            64
+          ],
+          "mixed": [
+            256,
+            256
+          ]
+        }
+      }
+    },
+    {
+      "seed": 42,
+      "steps": 400,
+      "parameters": 273859,
+      "training_seconds": 6.743,
+      "validation": {
+        "text": [
+          32,
+          32
+        ],
+        "image": [
+          32,
+          32
+        ],
+        "audio": [
+          32,
+          32
+        ],
+        "video": [
+          32,
+          32
+        ],
+        "mixed": [
+          128,
+          128
+        ]
+      },
+      "held_out": {
+        "mean_nll_including_eos": 0.005135501836775802,
+        "correct_total": {
+          "text": [
+            64,
+            64
+          ],
+          "image": [
+            64,
+            64
+          ],
+          "audio": [
+            64,
+            64
+          ],
+          "video": [
+            64,
+            64
+          ],
+          "mixed": [
+            256,
+            256
+          ]
+        },
+        "examples": [
+          {
+            "kind": "text",
+            "target": "A",
+            "generated": "A"
+          },
+          {
+            "kind": "text",
+            "target": "Z",
+            "generated": "Z"
+          },
+          {
+            "kind": "image",
+            "target": "赤",
+            "generated": "赤"
+          },
+          {
+            "kind": "image",
+            "target": "青",
+            "generated": "青"
+          },
+          {
+            "kind": "audio",
+            "target": "低",
+            "generated": "低"
+          },
+          {
+            "kind": "audio",
+            "target": "高",
+            "generated": "高"
+          },
+          {
+            "kind": "video",
+            "target": "暗",
+            "generated": "暗"
+          },
+          {
+            "kind": "video",
+            "target": "明",
+            "generated": "明"
+          },
+          {
+            "kind": "mixed",
+            "target": "赤低暗",
+            "generated": "赤低暗"
+          },
+          {
+            "kind": "mixed",
+            "target": "赤低明",
+            "generated": "赤低明"
+          },
+          {
+            "kind": "mixed",
+            "target": "赤高暗",
+            "generated": "赤高暗"
+          },
+          {
+            "kind": "mixed",
+            "target": "赤高明",
+            "generated": "赤高明"
+          },
+          {
+            "kind": "mixed",
+            "target": "青低暗",
+            "generated": "青低暗"
+          },
+          {
+            "kind": "mixed",
+            "target": "青低明",
+            "generated": "青低明"
+          },
+          {
+            "kind": "mixed",
+            "target": "青高暗",
+            "generated": "青高暗"
+          },
+          {
+            "kind": "mixed",
+            "target": "青高明",
+            "generated": "青高明"
+          }
+        ]
+      }
+    }
+  ]
+}
