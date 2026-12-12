@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pixel-omni"
+version = "0.1.0"
+description = "Omni2Text with RGB-packed UTF-8, image, PCM and video inputs"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["torch>=2.1", "transformers>=4.40", "safetensors>=0.4", "numpy>=1.23", "pillow>=9.1"]
+
+[project.optional-dependencies]
+media = ["soundfile>=0.12", "scipy>=1.9", "opencv-python-headless>=4.7"]
+bench = ["tokenizers>=0.20"]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+include = ["pixel_omni*"]
