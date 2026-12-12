@@ -1,72 +1,75 @@
 # PixelOmni
 
-**テキスト・画像・音声・動画を組み合わせて、UTF-8のテキストで答える実験用モデルです。** [Pixel](https://github.com/Summer110622/Pixel/tree/9c9b829eb6038a87214d5cbe49c6b611c8af6744) の条件付きRGBデコーダーを使い、入力側に双方向のエンコーダーとクロスアテンションを追加しました。実装名は `PixelForOmni2Text` です。
+**PixelOmni generates UTF-8 text from any combination of text, images, audio, and video.** The experimental model, `PixelForOmni2Text`, pairs [Pixel’s conditional RGB decoder](https://github.com/Summer110622/Pixel/tree/9c9b829eb6038a87214d5cbe49c6b611c8af6744) with a bidirectional encoder and cross-attention. By default, each encoder position holds up to 24 bytes of text.
 
-CPUの小規模な比較では、同じ原文を処理する学習スループットが、2,048語彙のBPEモデルに対して **Pythonコードで4.24倍、日英混在文で1.53倍** でした。比較したのはテキストを入力し、続きの正解文を与える処理です。自由生成の速度、同じ精度に達するまでの時間、GPU性能は未測定です。
+In a small CPU benchmark, PixelOmni achieved **4.24× the baseline’s training throughput on Python code** and **1.53× on mixed Japanese and English text**. The baseline used byte pair encoding (BPE) with a 2,048-token vocabulary. Both models processed the same fixed batches of text and received the correct continuation during training and scoring (teacher forcing). The benchmark did not measure free-running generation speed, time to reach a given accuracy, or GPU performance.
 
-## ベンチマーク
+[CPU benchmarks](#cpu-benchmarks) · [Quick start](#quick-start) · [Train on your own data](#train-on-your-own-data) · [Architecture and limits](#architecture-and-limits)
 
-### 1回の学習と正解文のスコア計算
+## CPU benchmarks
 
-単位は原文のUTF-8バイト数を処理時間で割った **B/s** です。入力と正解文の実バイト数を合計し、パディングとEOSを除外しました。倍率はBPEの所要時間の中央値をPixelOmniの中央値で割った値です。
+### Training and scoring
 
-| データ | 測定区間 | PixelOmni B/s | BPE B/s | 倍率 |
+Throughput is the number of UTF-8 bytes in the input and reference continuation divided by elapsed time, in **bytes per second (B/s)**. The byte count excludes padding and the end-of-sequence marker (EOS). Speedup is the median BPE time divided by the median PixelOmni time.
+
+| Data | Timed operation | PixelOmni (B/s) | BPE (B/s) | Speedup |
 | --- | --- | ---: | ---: | ---: |
-| Pythonコード | 前処理からAdamW更新まで | 109,603 | 25,823 | **4.24×** |
-| 日英混在文 | 前処理からAdamW更新まで | 115,491 | 75,266 | **1.53×** |
-| Pythonコード | 前処理と正解文のスコア計算 | 456,623 | 82,204 | 5.55× |
-| 日英混在文 | 前処理と正解文のスコア計算 | 390,320 | 212,620 | 1.84× |
-| Pythonコード | 変換済み入力からスコア計算 | 480,072 | 85,485 | 5.62× |
-| 日英混在文 | 変換済み入力からスコア計算 | 469,078 | 235,800 | 1.99× |
+| Python code | Preprocessing through one AdamW update | 109,603 | 25,823 | **4.24×** |
+| Japanese and English | Preprocessing through one AdamW update | 115,491 | 75,266 | **1.53×** |
+| Python code | Preprocessing and scoring | 456,623 | 82,204 | 5.55× |
+| Japanese and English | Preprocessing and scoring | 390,320 | 212,620 | 1.84× |
+| Python code | Scoring precomputed tensors | 480,072 | 85,485 | 5.62× |
+| Japanese and English | Scoring precomputed tensors | 469,078 | 235,800 | 1.99× |
 
-どちらの入力でも学習は11回中11回、PixelOmniが短時間で終了しました。日英混在文ではBPEがより短い系列になるため、速度差が小さくなります。
+PixelOmni completed the training step faster in all 11 paired rounds on each dataset. The gap was smaller on the bilingual text, where BPE needed fewer encoder positions than it did for Python code.
 
-| 1バッチ4例 | 入力 / 正解の実バイト数 | エンコーダーの最大系列長（PixelOmni / BPE） | デコーダーの最大系列長（PixelOmni / BPE） |
+Each batch contained four examples. The last two columns show the maximum sequence lengths in the batch (PixelOmni / BPE).
+
+| Data | Input / target bytes | Encoder positions | Decoder positions |
 | --- | ---: | ---: | ---: |
-| Pythonコード | 6,144 / 384 | 64 / 545 | 33 / 32 |
-| 日英混在文 | 6,141 / 379 | 64 / 230 | 33 / 24 |
+| Python code | 6,144 / 384 | 64 / 545 | 33 / 32 |
+| Japanese and English | 6,141 / 379 | 64 / 230 | 33 / 24 |
 
-- **環境**　Intel Core 5 120U、Windows、CPU FP32、PyTorchとRayonは各2スレッド。Python 3.13.15、PyTorch 2.14.1+cpu、Transformers 5.20.2、tokenizers 0.23.3。
-- **モデル**　隠れ幅128、FFN幅512、4ヘッド、エンコーダー2層、デコーダー2層。同じSDPAブロックとクロスアテンションを使用。PixelOmniは1,456,771パラメータ、BPEは1,460,864パラメータで、差は約0.28%です。PixelOmniの総数にはテキストだけの計測で使わないメディア層も含みます。
-- **BPE**　Hugging Face TokenizersのByteLevel BPEを2,048語彙で学習し、入力・正解・出力に同じ埋め込み表を使用しました。速度測定なので、結合規則の学習には測定文も含めています。語彙学習時間は除外しました。
-- **データ**　`tests/test_omni.py` の連続区間と、スクリプト内で作った日英混在文です。各例は最長1,536バイトの入力と直後の最長96バイトの正解文です。UTF-8の文字境界に合わせて長さを調整し、両方式で原文への復元を検査します。
-- **計測**　同一バッチで3回ウォームアップし、実行順を交互にして11回の中央値を採用。1回あたり入力変換は50反復、正解文を与えるスコア計算は2反復、学習は1更新です。学習には正解文の変換、順伝播、クロスエントロピー、逆伝播、AdamW更新を含みます。ディスク読み込みとチェックポイント保存は含みません。
+### Benchmark setup
 
-### 入力変換だけの比較
+- **Environment.** Intel Core 5 120U on Windows, FP32 on CPU, with two threads each for PyTorch and Rayon. Software versions were Python 3.13.15, PyTorch 2.14.1+cpu, Transformers 5.20.2, and tokenizers 0.23.3.
+- **Models.** Both used a hidden size of 128, a feed-forward width of 512, four attention heads, two encoder layers, and two decoder layers. They shared the same scaled dot-product attention and cross-attention implementations. PixelOmni had 1,456,771 parameters and BPE had 1,460,864, a difference of about 0.28%. The PixelOmni count includes media layers that were idle during this text-only benchmark.
+- **BPE baseline.** The baseline used Hugging Face Tokenizers to train a byte-level BPE vocabulary of 2,048 tokens. The encoder input, decoder input, and output projection shared one weight matrix. The tokenizer learned merges from a corpus that included the benchmark text. Timings exclude tokenizer training.
+- **Data.** The benchmark used consecutive spans from [`tests/test_omni.py`](tests/test_omni.py) and synthetic Japanese–English prose generated by the script. Each example used up to 1,536 bytes of input followed by up to 96 bytes of target text. The script respects UTF-8 character boundaries and checks that both encodings round-trip to the original text.
+- **Timing.** Each method ran three warm-ups on the same batch. The benchmark then alternated execution order over 11 paired rounds and reported median times. Each round used 50 repetitions for input conversion, two for teacher-forced scoring, and one update for training. Training included input and target conversion, the forward pass, cross-entropy loss, backpropagation, and the AdamW step. Timings exclude disk reads and checkpoint writes.
 
-文字列からパディング済みのCPUテンソルを作る時間です。分子は入力バイト数のみです。外部BPEはローカルにあったQwen3.8-27Bの `tokenizer.json`（追加語を含む248,077語彙）を使いました。Qwen本体の学習・推論は計測していません。
+### Input conversion only
 
-| データ | 比較先 | PixelOmni B/s | BPE B/s | 倍率 |
+This test measures how quickly each method converts input strings into padded CPU tensors. Only input bytes count toward throughput. The external BPE tokenizer came from a local Qwen3.8-27B `tokenizer.json` with 248,077 entries including added tokens. These figures cover tokenizer performance only and exclude Qwen model training and inference.
+
+| Data | BPE tokenizer | PixelOmni (B/s) | BPE (B/s) | Speedup |
 | --- | --- | ---: | ---: | ---: |
-| Pythonコード | 2,048語彙 | 57,557,192 | 2,848,158 | 20.21× |
-| 日英混在文 | 2,048語彙 | 59,048,077 | 5,083,853 | 11.61× |
-| Pythonコード | 外部BPE | 54,441,058 | 2,536,874 | 21.46× |
-| 日英混在文 | 外部BPE | 53,448,336 | 3,426,901 | 15.60× |
+| Python code | 2,048 tokens | 57,557,192 | 2,848,158 | 20.21× |
+| Japanese and English | 2,048 tokens | 59,048,077 | 5,083,853 | 11.61× |
+| Python code | Qwen3.8-27B | 54,441,058 | 2,536,874 | 21.46× |
+| Japanese and English | Qwen3.8-27B | 53,448,336 | 3,426,901 | 15.60× |
 
-[計測コード](benchmarks/throughput.py) · [全試行の時間、データと外部トークナイザーのSHA-256](benchmarks/results/cpu.json)
+[Benchmark script](benchmarks/throughput.py) · [All timings and SHA-256 hashes for the data and external tokenizer](benchmarks/results/cpu.json)
 
-## 実行する
+## Quick start
 
-Python 3.10以上を使用します。以下はリポジトリのルートで実行します。
+Use Python 3.10 or later. Run the commands from the repository root.
 
 ```bash
 python -m pip install -e ".[media,bench,dev]"
 python -m pytest -q
-python -m benchmarks.throughput --threads 2 --rounds 11 --output throughput.json
 ```
 
-外部BPEとの入力変換比較を加える場合は `--tokenizer /path/to/tokenizer.json` を付けます。`--corpus /path/to/sample.txt` で任意のUTF-8テキスト（6,528バイト以上）を測定できます。測定条件によって速度比は変わります。
+### Run the CPU demo
 
-### まず小さなモデルを試す
-
-学習済みの汎用モデルは同梱していません。次のコマンドでデータを生成し、CPUで273,859パラメータのデモを400回更新します。推論コマンドは `A78` の先頭の文字 `A` を返す課題です。
+The repository does not include a pretrained general-purpose model. The demo generates synthetic data and trains a 273,859-parameter model for 400 steps on the CPU. The second command should print `A`, the first character of `A78`.
 
 ```bash
 python -m examples.omni_demo --seed 42 --steps 400 --output omni-demo
 python -m examples.omni ask --model omni-demo --text A78
 ```
 
-混合入力の例です。`cases` の最後の組み合わせは青い画像、2,000 Hzの音、暗いフレームから明るいフレームに変わる動画です。
+To try all four input types together, load the saved demo and select the last example from `cases`. It pairs the prompt `全部` (“all”) with a blue image, a 2,000 Hz tone, and a video that goes from dark to bright.
 
 ```python
 from examples.omni_demo import cases
@@ -78,45 +81,68 @@ batch = OmniProcessor(model.config)([parts])
 print(model.generate_text(**batch, max_new_bytes=13)[0])  # 青高明
 ```
 
-### 入力を使い分けられるか
+The expected output `青高明` means blue (`青`), high pitch (`高`), and increasing brightness (`明`), in that order.
 
-乱数シード7、17、42で独立に学習しました。各シードで、学習中に使っていない32グループの合成入力を評価しました。評価では正解文を渡さず、最大13バイトまで貪欲生成して文字列の完全一致を数えています。
+### Synthetic evaluation
 
-| 課題 | 判定内容 | seed 7 | seed 17 | seed 42 |
+Three independent training runs used seeds 7, 17, and 42. Each run evaluated 32 held-out groups of synthetic examples. The model generated up to 13 bytes per answer using greedy decoding without access to the reference answer. The table reports exact string matches.
+
+| Input | Task | Seed 7 | Seed 17 | Seed 42 |
 | --- | --- | ---: | ---: | ---: |
-| テキスト | 先頭のAまたはZを返す | 64/64 | 64/64 | 64/64 |
-| 画像 | 赤・青 | 64/64 | 64/64 | 64/64 |
-| 音声 | 500 Hz・2,000 Hz | 64/64 | 64/64 | 64/64 |
-| 動画 | 同じ2枚の順序から暗くなるか明るくなるかを判定 | 64/64 | 64/64 | 64/64 |
-| 混合 | 「全部」と3種類のメディアから3文字を順に出力 | 256/256 | 256/256 | 256/256 |
+| Text | Return the first letter, `A` or `Z` | 64/64 | 64/64 | 64/64 |
+| Image | Distinguish red from blue | 64/64 | 64/64 | 64/64 |
+| Audio | Distinguish 500 Hz from 2,000 Hz | 64/64 | 64/64 | 64/64 |
+| Video | Identify brightening or darkening from the order of two frames | 64/64 | 64/64 | 64/64 |
+| Mixed | Respond to `全部` with the color, pitch, and brightness change in order | 256/256 | 256/256 | 256/256 |
 
-[生成例と評価結果](benchmarks/results/omni2text.json)　各グループ内の混合課題は同じ素材を8通りに組み合わせます。答えの種類は訓練時と共通です。これは入力経路を確かめる小規模な試験で、一般的な画像説明、音声認識、動画理解の精度は未評価です。
+Each group used the same two images, two tones, and two clips to create all eight possible combinations. The two clips showed the same frames in opposite orders. The answer labels were also present during training. This small test checks whether the model uses each input. Performance on general image captioning, speech recognition, and video understanding remains untested.
 
-## 自分のデータで学習する
+[Generated examples and evaluation results](benchmarks/results/omni2text.json)
 
-UTF-8のJSONLに1行1例で記録します。`inputs` は順序付きで、各要素には1種類の入力を指定します。メディアの相対パスはJSONLファイルの親フォルダを基準に解決します。
+### Reproduce the CPU benchmark
 
-```json
-{"inputs":[{"text":"画像の色は？"},{"image":"media/blue.png"}],"target":"青"}
-{"inputs":[{"audio":"media/voice.wav"}],"target":"おはようございます。"}
-{"inputs":[{"text":"変化を説明して"},{"video":"media/light.mp4"}],"target":"画面が明るくなります。"}
+```bash
+python -m benchmarks.throughput --threads 2 --rounds 11 --output throughput.json
+```
+
+Add `--tokenizer /path/to/tokenizer.json` to include an external BPE tokenizer in the input conversion test. Use `--corpus /path/to/sample.txt` to benchmark your own UTF-8 text file of at least 6,528 bytes. Speedups depend on the data and hardware.
+
+## Train on your own data
+
+Save one example per line in a UTF-8 file named `train.jsonl`. Each example has an ordered `inputs` list and a string `target`. Each input object contains exactly one of `text`, `image`, `audio`, or `video`. Media paths are relative to the directory containing the JSONL file. Replace the sample paths and targets with your own.
+
+```jsonl
+{"inputs":[{"text":"What color is the image?"},{"image":"media/blue.png"}],"target":"Blue"}
+{"inputs":[{"audio":"media/voice.wav"}],"target":"Good morning."}
+{"inputs":[{"text":"Describe the change."},{"video":"media/light.mp4"}],"target":"The scene gets brighter."}
 ```
 
 ```bash
 python -m examples.omni train --data train.jsonl --output checkpoints/omni --steps 1000 --batch-size 4
-python -m examples.omni ask --model checkpoints/omni --text "画像の色は？" --image media/blue.png
+python -m examples.omni ask --model checkpoints/omni --text "What color is the image?" --image media/blue.png
 ```
 
-`train` に `--pixel /path/to/pixel-checkpoint` を加えると、既存Pixelのデコーダー重みをコピーします。新設した入力層とクロスアテンション、EOSの予測層は学習が必要です。`--model /path/to/omni-checkpoint` ではOmniの重みから追加学習します。オプティマイザー状態は毎回初期化します。
+To initialize from a local checkpoint, pass one of these options to `train`. Each run starts with a fresh optimizer.
 
-## 仕組みと上限
+- `--pixel /path/to/pixel-checkpoint` copies the original Pixel decoder weights. The new input layers, cross-attention, and EOS prediction heads still need training.
+- `--model /path/to/omni-checkpoint` fine-tunes an existing PixelOmni model.
 
-1. テキストのUTF-8を3バイトずつRGBに格納し、既定で8画素を1つの入力位置にまとめます。生の値とバイト埋め込みを一緒に線形投影します。長さを保持するので実データのNULとパディングを区別できます。固定長のパック自体でバイト数は減りません。
-2. 画像はRGBに変換して正方形にリサイズし、8×8画素ごとに分割します。音声はモノラル16 kHzのPCM16に変換します。動画から等間隔でフレームを選び、順序情報を加えます。動画の音声トラックは必要に応じて別の `audio` 入力で渡してください。
-3. 双方向エンコーダーは入力だけを処理します。デコーダーは直前までの完全なRGB列と入力のキー・値を参照し、R、G、Bの順に条件付き確率を計算します。各位置は256バイト値とEOSの257クラスです。生成時はUTF-8で不正な遷移を除外し、上限で切れた末尾の不完全な文字を返しません。
+## Architecture and limits
 
-標準の学習CLIでは入力の合計が1,024位置まで、出力はEOS込みで384バイトまでです。単独入力ならテキストは24,576バイト、音声は約6.14秒が上限です。画像は32×32、動画は最大4フレームです。デモは16×16、最大2フレーム、入力128位置の小型設定です。コンテキストを超える学習例はエラーにします。
+1. **Text packing.** PixelOmni groups UTF-8 bytes into RGB triples. By default, eight triples occupy one encoder position. A linear projection combines byte values with learned byte embeddings. Explicit lengths distinguish NUL bytes from padding. Packing shortens the attention sequence while preserving every byte.
+2. **Media processing.** The processor converts images to RGB, resizes them to a square, and splits them into patches of 8 × 8 pixels. It converts audio to 16 kHz mono PCM16. For video, it samples evenly spaced frames and records their order. To include a video's soundtrack, supply it separately as an `audio` input.
+3. **Text generation.** The bidirectional encoder sees only the input. The causal decoder attends to the encoder’s keys and values and uses previously completed RGB triples to predict the next triple one byte at a time. It predicts R first, then G conditioned on R, then B conditioned on both. Each prediction selects one of 256 byte values or EOS (257 classes). Generation masks invalid UTF-8 transitions and drops any incomplete trailing character when the byte budget runs out.
 
-## ライセンス
+### Context limits
 
-[MIT](LICENSE)。Pixelの設定、RGB変換、因果デコーダー、旧チェックポイント読み込みと回帰テストは [Summer110622/Pixel の 9c9b829](https://github.com/Summer110622/Pixel/tree/9c9b829eb6038a87214d5cbe49c6b611c8af6744) を基にしています。
+| Setting | Default training CLI | CPU demo |
+| --- | ---: | ---: |
+| Encoder positions shared across all inputs | 1,024 | 128 |
+| Image and frame size | 32 × 32 pixels | 16 × 16 pixels |
+| Maximum frames per video | 4 | 2 |
+
+With the default training settings, a single input can contain up to 24,576 bytes of text or about 6.14 seconds of audio. The decoder has room for 384 predictions including EOS, so each training target can contain at most 383 UTF-8 bytes. Training raises an error if an example exceeds the context limits.
+
+## License
+
+[MIT](LICENSE). The Pixel configuration, RGB conversion, causal decoder, legacy checkpoint loader, and regression tests are based on [Summer110622/Pixel at `9c9b829`](https://github.com/Summer110622/Pixel/tree/9c9b829eb6038a87214d5cbe49c6b611c8af6744).
