@@ -134,6 +134,18 @@ class MinidoraForOmni2Text(PixelPreTrainedModel):
         super().__init__(config)
         self.decoder = MinidoraRecurrentDecoder(config)
         self.context = SourceContext(config)
+        # PixelOmni modality adapters. These are persistent trainable/frozen
+        # modules, not temporary layers created during each forward pass.
+        h = config.hidden_size
+        width = 3 * config.patch_size ** 2
+        self.media = nn.Linear(width, h)
+        self.text_channels = nn.Embedding(256, 8)
+        self.text_proj = nn.Linear(3 * config.text_patch_pixels * 9, h)
+        self.waveform = nn.Linear(width // 2, h, bias=False)
+        self.kind = nn.Embedding(4, h)
+        self.length = nn.Embedding(width + 1, h)
+        self.start = nn.Embedding(2, h)
+        self.frame = nn.Embedding(config.max_frames + 1, h)
         self.post_init()
 
     @classmethod
@@ -175,25 +187,44 @@ class MinidoraForOmni2Text(PixelPreTrainedModel):
         }
 
     def encode(self, source_values, source_metadata):
-        # Import lazily to keep the processor's media dependencies optional.
-        from .omni import PixelForOmni2Text
-        # Reuse PixelOmni's validated modality embedding path without allocating
-        # or training its Transformer decoder.
-        helper = object.__new__(PixelForOmni2Text)
-        nn.Module.__init__(helper)
-        helper.config = self.config
-        h = self.config.hidden_size
-        width = 3 * self.config.patch_size ** 2
-        helper.media = nn.Linear(width, h).to(source_values.device)
-        helper.text_channels = nn.Embedding(256, 8).to(source_values.device)
-        helper.text_proj = nn.Linear(3 * self.config.text_patch_pixels * 9, h).to(source_values.device)
-        helper.waveform = nn.Linear(width // 2, h, bias=False).to(source_values.device)
-        helper.kind = nn.Embedding(4, h).to(source_values.device)
-        helper.length = nn.Embedding(width + 1, h).to(source_values.device)
-        helper.start = nn.Embedding(2, h).to(source_values.device)
-        helper.frame = nn.Embedding(self.config.max_frames + 1, h).to(source_values.device)
-        helper.context = self.context
-        return PixelForOmni2Text.encode(helper, source_values, source_metadata)
+        """Encode packed text/image/audio/video inputs into cached source K/V."""
+        cfg = self.config
+        text_width = 3 * cfg.text_patch_pixels
+        width = self.media.in_features
+        if (source_values.ndim != 3 or source_values.size(-1) not in (text_width, width)
+                or source_values.dtype != torch.uint8):
+            raise ValueError("Expected packed uint8 source_values [B,N,patch_bytes]")
+        b, n, _ = source_values.shape
+        if not b or not 0 < n <= cfg.max_source_patches:
+            raise ValueError("Empty batch or source length out of bounds")
+        if source_metadata.shape != (b, n, 4) or source_metadata.dtype != torch.long:
+            raise ValueError("Expected int64 source_metadata [B,N,4]")
+        kind, length, start, frame = source_metadata.unbind(-1)
+        valid = length > 0
+        invalid = (length < 0) | (length > source_values.size(-1))
+        invalid |= (kind == 0) & (length > text_width)
+        if source_values.size(-1) != width:
+            invalid |= kind != 0
+        if (invalid.any(1) | ~valid.any(1)).any():
+            raise ValueError("Invalid metadata or all-padding source")
+        mask = valid[:, None, None, :]
+        active = torch.arange(source_values.size(-1), device=length.device) < length[..., None]
+        values = source_values.to(self.media.weight.dtype) / 127.5 - 1.
+        values = values.masked_fill(~active, 0.)
+        ids = source_values[..., :text_width].long()
+        embeddings = self.text_channels(ids) * active[..., :text_width, None]
+        text = torch.cat((values[..., :text_width], embeddings.flatten(-2)), dim=-1)
+        x = self.text_proj(text)
+        if source_values.size(-1) == width:
+            x = torch.where((kind == 0)[..., None], x, self.media(values))
+            audio = (kind == 2) & valid
+            raw = source_values[audio].masked_fill(~active[audio], 0).float()
+            if raw.numel():
+                high = raw[:, 1::2]
+                pcm = (raw[:, ::2] + 256 * high - 65536 * (high >= 128)) / 32768
+                x[audio] = x[audio] + self.waveform(pcm.to(self.waveform.weight.dtype)).abs().to(x.dtype)
+        x = x + self.kind(kind) + self.length(length) + self.start(start) + self.frame(frame)
+        return self.context.encode(x, mask)
 
     def forward(self, source_values, source_metadata, labels=None):
         memory = self.encode(source_values, source_metadata)
