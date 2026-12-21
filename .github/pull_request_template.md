@@ -1,0 +1,43 @@
+# PixelOmni pull request
+
+<!-- Mark project-specific checks N/A with a reason when they do not apply. Open as Draft if required evidence is missing. Maintainers decide merge readiness; this template is not an enforcement mechanism. -->
+
+## Summary / 概要
+
+<!-- Explain what changed, why, and what is out of scope. Link a related issue if one exists. -->
+- Change and motivation:
+- Related issue (if any):
+- Compatibility or migration impact (or N/A):
+
+## Verification / 検証
+
+- Commands and environment (OS, Python, dependencies, device/dtype where relevant):
+- Results (passed, failed, or not run; link logs if available):
+- Regression test: expected behavior, before/after result, and an unchanged control:
+
+## Required checks / 必須
+
+- [ ] This PR addresses one concern; unrelated refactors and generated artifacts are excluded.
+- [ ] Public APIs, defaults, and saved formats are preserved, or breaking changes and a migration path are documented.
+- [ ] New third-party code, dependencies, data, and models have documented provenance and compatible terms; no secrets, personal data, or private weights/logs are included.
+- [ ] Tests I did not run, failures, and known limitations are stated. I reviewed and can explain all submitted changes, including AI-assisted changes.
+
+## Benchmark claims / 性能を主張する場合のみ
+
+<!-- If none, write N/A. A synthetic test is not evidence of real-model quality. -->
+- Base and changed revisions; model/data revisions; split, seeds, and run count:
+- Exact command, hardware/software, dtype, batch/length, metric and denominator:
+- Before → after with raw results, variation, and regressions:
+- Measurement scope (what was included/excluded):
+- [ ] Settings and budgets match, or differences are disclosed. Evaluation examples were not used to tune the change. No cherry-picking, hidden failures, or post-hoc metric changes.
+
+## PixelOmni-specific checks / 該当項目のみ
+
+- [ ] List modalities tested (text/image/audio/video), mixed-input combinations, and any untested paths. Verify input order, padding/masks, and position handling for changed paths.
+- [ ] Preprocessing: check affected boundaries (resolution/patching, sample rate/duration, or frame order/count) and explicit errors for unsupported inputs.
+- [ ] Evaluate each affected modality separately. Include a matched input swap/removal control to detect answers coming from the text prompt alone; link redistributable fixtures or their source.
+- [ ] Keep preprocessing, model loading, teacher-forced throughput, and free-running generation latency separate. Record decode settings and whether timings include preprocessing.
+
+## Rollout / マージ前の確認
+
+- Remaining blockers, risks, or rollback plan (or N/A):
