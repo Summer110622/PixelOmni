@@ -38,6 +38,20 @@
 - [ ] Evaluate each affected modality separately. Include a matched input swap/removal control to detect answers coming from the text prompt alone; link redistributable fixtures or their source.
 - [ ] Keep preprocessing, model loading, teacher-forced throughput, and free-running generation latency separate. Record decode settings and whether timings include preprocessing.
 
+## Maintenance ownership / 保守の同意・引き継ぎ
+
+<!-- Required for runtime code, persistent formats, or new dependencies. For docs-only changes, state N/A and why. Choose one option. Do not name someone who has not agreed. -->
+
+- [ ] I agree to maintain the code changed by this PR within the scope and period below.
+- [ ] I cannot commit to ongoing maintenance. The proposed maintainer must confirm ownership in this PR before it is ready to merge.
+
+- Owner (GitHub handle) and confirmation (this checkbox if you own it, or link to their confirmation):
+- Scope (e.g., regression triage, bug fixes, compatibility updates):
+- Support period or review date, and any exclusions:
+- Handoff (tests, reproduction steps, and rollback/migration notes if relevant):
+
+<!-- No indefinite support or guaranteed response time is implied. If no one has agreed to own an applicable change, keep the PR as Draft or do not merge it. -->
+
 ## Rollout / マージ前の確認
 
 - Remaining blockers, risks, or rollback plan (or N/A):
